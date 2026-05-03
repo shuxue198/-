@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单词记忆助手</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; }
+        .card { background: white; border-radius: 16px; padding: 24px; box-shadow: 0 10px 40px rgba(0,0,0,0.15); margin-bottom: 20px; }
+        h1 { text-align: center; color: #333; margin-bottom: 20px; }
+        .btn { padding: 12px 24px; border: none; border-radius: 12px; cursor: pointer; font-size: 16px; font-weight: 500; }
+        .btn-primary { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
+        .btn-success { background: linear-gradient(135deg, #11998e, #38ef7d); color: white; }
+        .btn-warning { background: linear-gradient(135deg, #f093fb, #f5576c); color: white; }
+        .flex { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+        .word-display { text-align: center; padding: 40px 20px; }
+        .word-chinese { font-size: 40px; font-weight: 700; color: #333; margin-bottom: 15px; }
+        .letter-hints { display: flex; justify-content: center; gap: 8px; margin: 25px 0; flex-wrap: wrap; }
+        .letter-hint { width: 45px; height: 45px; border: 2px solid #e0e0e0; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 20px; font-weight: 600; }
+        .letter-hint.correct { background: #27ae60; color: white; }
+        .letter-hint.wrong { background: #e74c3c; color: white; }
+        .letter-hint.empty { background: #f5f5f5; }
+        .typing-input { width: 100%; padding: 20px; font-size: 28px; text-align: center; border: 3px solid #e0e0e0; border-radius: 12px; outline: none; text-transform: lowercase; margin-bottom: 15px; }
+        .typing-input:focus { border-color: #667eea; }
+        .typing-input.correct { border-color: #27ae60; }
+        .typing-input.incorrect { border-color: #e74c3c; }
+        .stats { display: grid; grid-template-columns: repeat(4,1fr); gap: 15px; margin-top: 25px; }
+        .stat-card { background: #f8f9fa; padding: 15px; border-radius: 10px; text-align: center; }
+        .stat-value { font-size: 28px; font-weight: 700; color: #667eea; }
+        .stat-label { font-size: 12px; color: #666; }
+        .progress-bar { height: 12px; background: #e0e0e0; border-radius: 6px; overflow: hidden; margin-bottom: 10px; }
+        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea, #764ba2); }
+        .progress-info { display: flex; justify-content: space-between; font-size: 14px; color: #666; }
+        .modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 100; }
+        .modal-content { background: white; border-radius: 20px; padding: 30px; max-width: 500px; width: 100%; }
+        .close-btn { width: 35px; height: 35px; border-radius: 50%; border: none; background: #f0f0f0; font-size: 20px; cursor: pointer; float: right; }
+        .hidden { display: none; }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 8px; font-weight: 500; }
+        .form-group select, .form-group input { width: 100%; padding: 12px; border: 2px solid #e0e0e0; border-radius: 10px; font-size: 16px; outline: none; }
+        .source-list { max-height: 300px; overflow-y: auto; }
+        .source-item { padding: 12px; border-bottom: 1px solid #eee; cursor: pointer; }
+        .source-item:hover { background: #f8f9fa; }
+        .word-list { max-height: 400px; overflow-y: auto; }
+        .word-item { padding: 12px; border-bottom: 1px solid #eee; }
+        @media (max-width: 600px) { .stats { grid-template-columns: repeat(2,1fr); } .word-chinese { font-size: 30px; } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>📚 单词记忆助手</h1>
+        <div class="flex">
+            <button class="btn btn-success" onclick="showImportModal()">📥 导入单词书</button>
+            <button class="btn btn-warning" onclick="showSettingsModal()">⚙️ 考核设置</button>
+            <button class="btn btn-primary" onclick="showWordList()">📖 单词列表</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="progress-bar"><div class="progress-fill"></div></div>
+        <div class="progress-info">
+            <span>已学习: <span id="current">0</span> / <span id="total">0</span></span>
+            <span>正确率: <span id="accuracy">0</span>%</span>
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="word-display">
+            <div class="word-chinese" id="word-chinese">---</div>
+            <div style="font-size:14px;color:#888">提示: ---</div>
+        </div>
+        <div class="letter-hints" id="letter-hints"></div>
+        <input type="text" class="typing-input" id="typing-input" placeholder="输入单词..." autocomplete="off" onkeydown="if(event.key=='Enter') checkAnswer()">
+        <button class="btn btn-primary" style="width:100%" onclick="checkAnswer()">确认</button>
+        <div class="stats">
+            <div class="stat-card"><div class="stat-value" id="correct">0</div><div class="stat-label">正确</div></div>
+            <div class="stat-card"><div class="stat-value" id="wrong">0</div><div class="stat-label">错误</div></div>
+            <div class="stat-card"><div class="stat-value" id="streak">0</div><div class="stat-label">连续正确</div></div>
+            <div class="stat-card"><div class="stat-value" id="time">0</div><div class="stat-label">用时(秒)</div></div>
+        </div>
+    </div>
+
+    <div class="modal hidden" id="import-modal">
+        <div class="modal-content">
+            <button class="close-btn" onclick="hideModal('import-modal')">&times;</button>
+            <h2>📥 导入单词书</h2>
+            <div class="form-group">
+                <label>选择导入方式</label>
+                <select id="import-type" onchange="toggleImportMethod()">
+                    <option value="url">从URL导入</option>
+                    <option value="preset">选择预置教材</option>
+                </select>
+            </div>
+            <div id="url-section">
+                <div class="form-group">
+                    <label>单词书下载链接</label>
+                    <input type="url" id="word-url" placeholder="输入单词书URL">
+                </div>
+                <button class="btn btn-primary" style="width:100%" onclick="importFromUrl()">下载并导入</button>
+            </div>
+            <div id="preset-section" class="hidden">
+                <div class="source-list" id="preset-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal hidden" id="settings-modal">
+        <div class="modal-content">
+            <button class="close-btn" onclick="hideModal('settings-modal')">&times;</button>
+            <h2>⚙️ 考核设置</h2>
+            <div class="form-group">
+                <label>每次考核单词数量</label>
+                <select id="quiz-count">
+                    <option value="5">5个</option>
+                    <option value="10" selected>10个</option>
+                    <option value="20">20个</option>
+                    <option value="30">30个</option>
+                    <option value="50">50个</option>
+                    <option value="all">全部</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label>考核模式</label>
+                <select id="quiz-mode">
+                    <option value="random" selected>随机抽选</option>
+                    <option value="wrong">错题重练</option>
+                </select>
+            </div>
+            <button class="btn btn-primary" style="width:100%" onclick="applySettings()">应用设置</button>
+        </div>
+    </div>
+
+    <div class="modal hidden" id="wordlist-modal">
+        <div class="modal-content">
+            <button class="close-btn" onclick="hideModal('wordlist-modal')">&times;</button>
+            <h2>📖 单词列表</h2>
+            <div class="word-list" id="word-list"></div>
+        </div>
+    </div>
+
+    <div class="modal hidden" id="result-modal">
+        <div class="modal-content" style="text-align:center">
+            <div style="font-size:60px;margin-bottom:20px">🎉</div>
+            <h2>考核完成!</h2>
+            <div style="display:flex;justify-content:center;gap:30px;margin:25px 0">
+                <div><div style="font-size:28px;font-weight:700;color:#667eea" id="res-correct">0</div><div style="font-size:14px;color:#888">正确</div></div>
+                <div><div style="font-size:28px;font-weight:700;color:#667eea" id="res-wrong">0</div><div style="font-size:14px;color:#888">错误</div></div>
+                <div><div style="font-size:28px;font-weight:700;color:#667eea" id="res-accuracy">0%</div><div style="font-size:14px;color:#888">正确率</div></div>
+            </div>
+            <button class="btn btn-primary" onclick="restartQuiz()">再考一次</button>
+        </div>
+    </div>
+
+    <script>
+        const presetBooks = {
+            'primary-1': { name: '小学一年级', words: [
+                { w: 'hello', c: '你好', h: '问候语' }, { w: 'hi', c: '嗨', h: '问候语' },
+                { w: 'goodbye', c: '再见', h: '告别' }, { w: 'name', c: '名字', h: '名词' },
+                { w: 'I', c: '我', h: '代词' }, { w: 'you', c: '你', h: '代词' },
+                { w: 'he', c: '他', h: '代词' }, { w: 'she', c: '她', h: '代词' },
+                { w: 'it', c: '它', h: '代词' }, { w: 'is', c: '是', h: '动词' },
+                { w: 'am', c: '是', h: '动词' }, { w: 'are', c: '是', h: '动词' },
+                { w: 'apple', c: '苹果', h: '水果' }, { w: 'banana', c: '香蕉', h: '水果' },
+                { w: 'cat', c: '猫', h: '动物' }, { w: 'dog', c: '狗', h: '动物' },
+                { w: 'fish', c: '鱼', h: '动物' }, { w: 'bird', c: '鸟', h: '动物' },
+                { w: 'red', c: '红色', h: '颜色' }, { w: 'blue', c: '蓝色', h: '颜色' },
+                { w: 'green', c: '绿色', h: '颜色' }, { w: 'yellow', c: '黄色', h: '颜色' },
+                { w: 'big', c: '大的', h: '形容词' }, { w: 'small', c: '小的', h: '形容词' },
+                { w: 'happy', c: '快乐的', h: '形容词' }, { w: 'sad', c: '伤心的', h: '形容词' },
+                { w: 'book', c: '书', h: '学习用品' }, { w: 'pen', c: '钢笔', h: '学习用品' },
+                { w: 'pencil', c: '铅笔', h: '学习用品' }, { w: 'school', c: '学校', h: '地点' }
+            ]},
+            'primary-2': { name: '小学二年级', words: [
+                { w: 'morning', c: '早晨', h: '时间' }, { w: 'afternoon', c: '下午', h: '时间' },
+                { w: 'evening', c: '晚上', h: '时间' }, { w: 'night', c: '夜晚', h: '时间' },
+                { w: 'today', c: '今天', h: '时间' }, { w: 'tomorrow', c: '明天', h: '时间' },
+                { w: 'yesterday', c: '昨天', h: '时间' }, { w: 'week', c: '星期', h: '时间' },
+                { w: 'month', c: '月', h: '时间' }, { w: 'year', c: '年', h: '时间' },
+                { w: 'one', c: '一', h: '数字' }, { w: 'two', c: '二', h: '数字' },
+                { w: 'three', c: '三', h: '数字' }, { w: 'four', c: '四', h: '数字' },
+                { w: 'five', c: '五', h: '数字' }, { w: 'six', c: '六', h: '数字' },
+                { w: 'seven', c: '七', h: '数字' }, { w: 'eight', c: '八', h: '数字' },
+                { w: 'nine', c: '九', h: '数字' }, { w: 'ten', c: '十', h: '数字' },
+                { w: 'eleven', c: '十一', h: '数字' }, { w: 'twelve', c: '十二', h: '数字' },
+                { w: 'family', c: '家庭', h: '名词' }, { w: 'father', c: '父亲', h: '家庭成员' },
+                { w: 'mother', c: '母亲', h: '家庭成员' }, { w: 'brother', c: '兄弟', h: '家庭成员' },
+                { w: 'sister', c: '姐妹', h: '家庭成员' }, { w: 'friend', c: '朋友', h: '名词' },
+                { w: 'teacher', c: '老师', h: '职业' }, { w: 'student', c: '学生', h: '身份' }
+            ]},
+            'primary-3': { name: '小学三年级', words: [
+                { w: 'breakfast', c: '早餐', h: '餐食' }, { w: 'lunch', c: '午餐', h: '餐食' },
+                { w: 'dinner', c: '晚餐', h: '餐食' }, { w: 'food', c: '食物', h: '名词' },
+                { w: 'water', c: '水', h: '饮品' }, { w: 'juice', c: '果汁', h: '饮品' },
+                { w: 'milk', c: '牛奶', h: '饮品' }, { w: 'bread', c: '面包', h: '食物' },
+                { w: 'rice', c: '米饭', h: '食物' }, { w: 'meat', c: '肉', h: '食物' },
+                { w: 'vegetable', c: '蔬菜', h: '食物' }, { w: 'fruit', c: '水果', h: '食物' },
+                { w: 'hamburger', c: '汉堡包', h: '食物' }, { w: 'cake', c: '蛋糕', h: '食物' },
+                { w: 'ice cream', c: '冰淇淋', h: '食物' }, { w: 'birthday', c: '生日', h: '名词' },
+                { w: 'present', c: '礼物', h: '名词' }, { w: 'party', c: '派对', h: '名词' },
+                { w: 'spring', c: '春天', h: '季节' }, { w: 'summer', c: '夏天', h: '季节' },
+                { w: 'autumn', c: '秋天', h: '季节' }, { w: 'winter', c: '冬天', h: '季节' },
+                { w: 'weather', c: '天气', h: '名词' }, { w: 'sunny', c: '晴朗的', h: '形容词' }
+            ]},
+            'primary-4': { name: '小学四年级', words: [
+                { w: 'classroom', c: '教室', h: '地点' }, { w: 'desk', c: '课桌', h: '家具' },
+                { w: 'chair', c: '椅子', h: '家具' }, { w: 'blackboard', c: '黑板', h: '物品' },
+                { w: 'window', c: '窗户', h: '建筑' }, { w: 'door', c: '门', h: '建筑' },
+                { w: 'computer', c: '电脑', h: '电子' }, { w: 'TV', c: '电视', h: '电子' },
+                { w: 'phone', c: '电话', h: '电子' }, { w: 'watch', c: '手表', h: '饰品' },
+                { w: 'clock', c: '时钟', h: '物品' }, { w: 'picture', c: '图画', h: '物品' },
+                { w: 'map', c: '地图', h: '物品' }, { w: 'flag', c: '旗帜', h: '物品' },
+                { w: 'flower', c: '花', h: '植物' }, { w: 'tree', c: '树', h: '植物' },
+                { w: 'garden', c: '花园', h: '地点' }, { w: 'park', c: '公园', h: '地点' },
+                { w: 'zoo', c: '动物园', h: '地点' }, { w: 'farm', c: '农场', h: '地点' },
+                { w: 'library', c: '图书馆', h: '地点' }, { w: 'supermarket', c: '超市', h: '地点' }
+            ]},
+            'primary-5': { name: '小学五年级', words: [
+                { w: 'sports', c: '运动', h: '名词' }, { w: 'football', c: '足球', h: '运动' },
+                { w: 'basketball', c: '篮球', h: '运动' }, { w: 'volleyball', c: '排球', h: '运动' },
+                { w: 'tennis', c: '网球', h: '运动' }, { w: 'badminton', c: '羽毛球', h: '运动' },
+                { w: 'swimming', c: '游泳', h: '运动' }, { w: 'running', c: '跑步', h: '运动' },
+                { w: 'dancing', c: '跳舞', h: '运动' }, { w: 'singing', c: '唱歌', h: '爱好' },
+                { w: 'reading', c: '阅读', h: '爱好' }, { w: 'writing', c: '写作', h: '爱好' },
+                { w: 'drawing', c: '画画', h: '爱好' }, { w: 'playing', c: '玩耍', h: '动词' },
+                { w: 'working', c: '工作', h: '动词' }, { w: 'studying', c: '学习', h: '动词' },
+                { w: 'teaching', c: '教学', h: '动词' }, { w: 'helping', c: '帮助', h: '动词' },
+                { w: 'cleaning', c: '打扫', h: '动词' }, { w: 'cooking', c: '烹饪', h: '动词' },
+                { w: 'talking', c: '说话', h: '动词' }, { w: 'listening', c: '听', h: '动词' }
+            ]},
+            'primary-6': { name: '小学六年级', words: [
+                { w: 'travel', c: '旅行', h: '动词' }, { w: 'trip', c: '旅行', h: '名词' },
+                { w: 'vacation', c: '假期', h: '名词' }, { w: 'plane', c: '飞机', h: '交通工具' },
+                { w: 'train', c: '火车', h: '交通工具' }, { w: 'bus', c: '公交车', h: '交通工具' },
+                { w: 'car', c: '汽车', h: '交通工具' }, { w: 'bike', c: '自行车', h: '交通工具' },
+                { w: 'ship', c: '船', h: '交通工具' }, { w: 'subway', c: '地铁', h: '交通工具' },
+                { w: 'ticket', c: '票', h: '物品' }, { w: 'hotel', c: '酒店', h: '地点' },
+                { w: 'museum', c: '博物馆', h: '地点' }, { w: 'palace', c: '宫殿', h: '建筑' },
+                { w: 'mountain', c: '山', h: '自然' }, { w: 'river', c: '河', h: '自然' },
+                { w: 'lake', c: '湖', h: '自然' }, { w: 'sea', c: '海', h: '自然' },
+                { w: 'beach', c: '海滩', h: '地点' }, { w: 'city', c: '城市', h: '地点' },
+                { w: 'country', c: '国家', h: '地点' }, { w: 'world', c: '世界', h: '名词' }
+            ]},
+            'junior-1': { name: '初一', words: [
+                { w: 'good', c: '好的', h: '形容词' }, { w: 'nice', c: '美好的', h: '形容词' },
+                { w: 'fine', c: '好的', h: '形容词' }, { w: 'great', c: '伟大的', h: '形容词' },
+                { w: 'wonderful', c: '精彩的', h: '形容词' }, { w: 'excellent', c: '优秀的', h: '形容词' },
+                { w: 'beautiful', c: '美丽的', h: '形容词' }, { w: 'happy', c: '快乐的', h: '形容词' },
+                { w: 'sad', c: '悲伤的', h: '形容词' }, { w: 'angry', c: '生气的', h: '形容词' },
+                { w: 'tired', c: '疲惫的', h: '形容词' }, { w: 'hungry', c: '饥饿的', h: '形容词' },
+                { w: 'thirsty', c: '口渴的', h: '形容词' }, { w: 'ill', c: '生病的', h: '形容词' },
+                { w: 'healthy', c: '健康的', h: '形容词' }, { w: 'strong', c: '强壮的', h: '形容词' },
+                { w: 'weak', c: '虚弱的', h: '形容词' }, { w: 'smart', c: '聪明的', h: '形容词' },
+                { w: 'clever', c: '聪明的', h: '形容词' }, { w: 'friendly', c: '友好的', h: '形容词' },
+                { w: 'kind', c: '善良的', h: '形容词' }, { w: 'brave', c: '勇敢的', h: '形容词' }
+            ]},
+            'junior-2': { name: '初二', words: [
+                { w: 'because', c: '因为', h: '连词' }, { w: 'so', c: '所以', h: '连词' },
+                { w: 'but', c: '但是', h: '连词' }, { w: 'and', c: '和', h: '连词' },
+                { w: 'or', c: '或者', h: '连词' }, { w: 'if', c: '如果', h: '连词' },
+                { w: 'when', c: '当...时', h: '连词' }, { w: 'while', c: '当...时', h: '连词' },
+                { w: 'until', c: '直到', h: '连词' }, { w: 'after', c: '在...之后', h: '连词' },
+                { w: 'before', c: '在...之前', h: '连词' }, { w: 'though', c: '虽然', h: '连词' },
+                { w: 'however', c: '然而', h: '副词' }, { w: 'therefore', c: '因此', h: '副词' },
+                { w: 'actually', c: '实际上', h: '副词' }, { w: 'really', c: '真正地', h: '副词' },
+                { w: 'very', c: '非常', h: '副词' }, { w: 'too', c: '也', h: '副词' },
+                { w: 'also', c: '也', h: '副词' }, { w: 'always', c: '总是', h: '副词' },
+                { w: 'usually', c: '通常', h: '副词' }, { w: 'often', c: '经常', h: '副词' }
+            ]},
+            'junior-3': { name: '初三', words: [
+                { w: 'remember', c: '记得', h: '动词' }, { w: 'forget', c: '忘记', h: '动词' },
+                { w: 'understand', c: '理解', h: '动词' }, { w: 'know', c: '知道', h: '动词' },
+                { w: 'learn', c: '学习', h: '动词' }, { w: 'study', c: '学习', h: '动词' },
+                { w: 'teach', c: '教', h: '动词' }, { w: 'explain', c: '解释', h: '动词' },
+                { w: 'ask', c: '问', h: '动词' }, { w: 'answer', c: '回答', h: '动词' },
+                { w: 'speak', c: '说', h: '动词' }, { w: 'talk', c: '谈论', h: '动词' },
+                { w: 'tell', c: '告诉', h: '动词' }, { w: 'say', c: '说', h: '动词' },
+                { w: 'read', c: '读', h: '动词' }, { w: 'write', c: '写', h: '动词' },
+                { w: 'listen', c: '听', h: '动词' }, { w: 'watch', c: '看', h: '动词' },
+                { w: 'see', c: '看见', h: '动词' }, { w: 'think', c: '思考', h: '动词' },
+                { w: 'believe', c: '相信', h: '动词' }, { w: 'hope', c: '希望', h: '动词' }
+            ]},
+            'senior-1': { name: '高一', words: [
+                { w: 'achieve', c: '实现', h: '动词' }, { w: 'accomplish', c: '完成', h: '动词' },
+                { w: 'succeed', c: '成功', h: '动词' }, { w: 'fail', c: '失败', h: '动词' },
+                { w: 'try', c: '尝试', h: '动词' }, { w: 'attempt', c: '尝试', h: '动词' },
+                { w: 'manage', c: '管理', h: '动词' }, { w: 'handle', c: '处理', h: '动词' },
+                { w: 'solve', c: '解决', h: '动词' }, { w: 'resolve', c: '解决', h: '动词' },
+                { w: 'overcome', c: '克服', h: '动词' }, { w: 'defeat', c: '击败', h: '动词' },
+                { w: 'win', c: '赢得', h: '动词' }, { w: 'lose', c: '失去', h: '动词' },
+                { w: 'gain', c: '获得', h: '动词' }, { w: 'obtain', c: '获得', h: '动词' },
+                { w: 'get', c: '得到', h: '动词' }, { w: 'receive', c: '收到', h: '动词' },
+                { w: 'accept', c: '接受', h: '动词' }, { w: 'refuse', c: '拒绝', h: '动词' },
+                { w: 'admit', c: '承认', h: '动词' }, { w: 'apologize', c: '道歉', h: '动词' }
+            ]},
+            'senior-2': { name: '高二', words: [
+                { w: 'develop', c: '发展', h: '动词' }, { w: 'progress', c: '进步', h: '名词' },
+                { w: 'improve', c: '改善', h: '动词' }, { w: 'increase', c: '增加', h: '动词' },
+                { w: 'decrease', c: '减少', h: '动词' }, { w: 'reduce', c: '减少', h: '动词' },
+                { w: 'rise', c: '上升', h: '动词' }, { w: 'fall', c: '下降', h: '动词' },
+                { w: 'grow', c: '增长', h: '动词' }, { w: 'expand', c: '扩张', h: '动词' },
+                { w: 'change', c: '改变', h: '动词' }, { w: 'transform', c: '转变', h: '动词' },
+                { w: 'convert', c: '转换', h: '动词' }, { w: 'adapt', c: '适应', h: '动词' },
+                { w: 'adjust', c: '调整', h: '动词' }, { w: 'modify', c: '修改', h: '动词' },
+                { w: 'update', c: '更新', h: '动词' }, { w: 'upgrade', c: '升级', h: '动词' },
+                { w: 'maintain', c: '维持', h: '动词' }, { w: 'preserve', c: '保护', h: '动词' },
+                { w: 'protect', c: '保护', h: '动词' }, { w: 'defend', c: '防御', h: '动词' }
+            ]},
+            'senior-3': { name: '高三', words: [
+                { w: 'environment', c: '环境', h: '名词' }, { w: 'pollution', c: '污染', h: '名词' },
+                { w: 'climate', c: '气候', h: '名词' }, { w: 'weather', c: '天气', h: '名词' },
+                { w: 'ecology', c: '生态学', h: '名词' }, { w: 'conservation', c: '保护', h: '名词' },
+                { w: 'sustainability', c: '可持续性', h: '名词' }, { w: 'recycle', c: '回收', h: '动词' },
+                { w: 'reuse', c: '再利用', h: '动词' }, { w: 'energy', c: '能源', h: '名词' },
+                { w: 'resource', c: '资源', h: '名词' }, { w: 'natural', c: '自然的', h: '形容词' },
+                { w: 'renewable', c: '可再生的', h: '形容词' }, { w: 'global', c: '全球的', h: '形容词' },
+                { w: 'international', c: '国际的', h: '形容词' }, { w: 'national', c: '国家的', h: '形容词' },
+                { w: 'cultural', c: '文化的', h: '形容词' }, { w: 'economic', c: '经济的', h: '形容词' },
+                { w: 'technological', c: '技术的', h: '形容词' }, { w: 'educational', c: '教育的', h: '形容词' }
+            ]}
+        };
+
+        let allWords = [];
+        let quizWords = [];
+        let currentIndex = 0, correct = 0, wrong = 0, streak = 0, startTime = 0;
+        let quizCount = 10;
+        let quizMode = 'random';
+        let wrongWords = [];
+
+        function loadWords() {
+            const saved = localStorage.getItem('wordDB');
+            allWords = saved ? JSON.parse(saved) : presetBooks['primary-1'].words;
+            if (!saved) localStorage.setItem('wordDB', JSON.stringify(allWords));
+            startQuiz();
+        }
+
+        function saveWords() { localStorage.setItem('wordDB', JSON.stringify(allWords)); }
+
+        function startQuiz() {
+            quizWords = [];
+            let sourceWords = [...allWords];
+            if (quizMode === 'wrong') sourceWords = wrongWords.length > 0 ? [...wrongWords] : [...allWords];
+            for (let i = sourceWords.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [sourceWords[i], sourceWords[j]] = [sourceWords[j], sourceWords[i]];
+            }
+            const count = quizCount === 'all' ? sourceWords.length : parseInt(quizCount);
+            quizWords = sourceWords.slice(0, Math.min(count, sourceWords.length));
+            currentIndex = 0; correct = 0; wrong = 0; streak = 0; startTime = Date.now();
+            document.getElementById('total').textContent = quizWords.length;
+            updateStats();
+            showWord();
+        }
+
+        function showWord() {
+            if (currentIndex >= quizWords.length) { showResult(); return; }
+            const w = quizWords[currentIndex];
+            document.getElementById('word-chinese').textContent = w.c;
+            document.querySelector('.word-display div:last-child').textContent = '提示: ' + (w.h || '无');
+            document.getElementById('typing-input').value = '';
+            document.getElementById('typing-input').className = 'typing-input';
+            document.getElementById('typing-input').focus();
+            updateLetterHints('');
+            updateProgress();
+        }
+
+        function updateLetterHints(input) {
+            const hints = document.getElementById('letter-hints');
+            hints.innerHTML = '';
+            if (currentIndex >= quizWords.length) return;
+            quizWords[currentIndex].w.split('').forEach((c, i) => {
+                const div = document.createElement('div');
+                div.className = 'letter-hint';
+                if (i < input.length) {
+                    div.textContent = input[i];
+                    div.classList.add(input[i] === c ? 'correct' : 'wrong');
+                } else div.classList.add('empty');
+                hints.appendChild(div);
+            });
+        }
+
+        function checkAnswer() {
+            const input = document.getElementById('typing-input').value.toLowerCase().trim();
+            if (!input) return;
+            const w = quizWords[currentIndex];
+            if (input === w.w.toLowerCase()) {
+                correct++; streak++;
+                document.getElementById('typing-input').classList.add('correct');
+                updateLetterHints(w.w);
+                setTimeout(() => { currentIndex++; showWord(); updateStats(); }, 800);
+            } else {
+                wrong++; streak = 0;
+                document.getElementById('typing-input').classList.add('incorrect');
+                updateLetterHints(input);
+                if (!wrongWords.find(x => x.w === w.w)) wrongWords.push(w);
+                setTimeout(() => document.getElementById('typing-input').classList.remove('incorrect'), 500);
+            }
+            updateStats();
+        }
+
+        function updateStats() {
+            document.getElementById('correct').textContent = correct;
+            document.getElementById('wrong').textContent = wrong;
+            document.getElementById('streak').textContent = streak;
+            document.getElementById('time').textContent = Math.floor((Date.now() - startTime) / 1000);
+            const total = correct + wrong;
+            document.getElementById('accuracy').textContent = total > 0 ? Math.round((correct / total) * 100) : 0;
+        }
+
+        function updateProgress() {
+            const progress = (currentIndex / quizWords.length) * 100;
+            document.querySelector('.progress-fill').style.width = progress + '%';
+            document.getElementById('current').textContent = currentIndex;
+        }
+
+        function showResult() {
+            document.getElementById('res-correct').textContent = correct;
+            document.getElementById('res-wrong').textContent = wrong;
+            const total = correct + wrong;
+            document.getElementById('res-accuracy').textContent = (total > 0 ? Math.round((correct / total) * 100) : 0) + '%';
+            document.getElementById('result-modal').classList.remove('hidden');
+        }
+
+        function restartQuiz() {
+            document.getElementById('result-modal').classList.add('hidden');
+            startQuiz();
+        }
+
+        function showImportModal() {
+            document.getElementById('preset-list').innerHTML = '';
+            Object.values(presetBooks).forEach(book => {
+                const div = document.createElement('div');
+                div.className = 'source-item';
+                div.innerHTML = `<div style="font-weight:600">${book.name}</div><div style="font-size:12px;color:#667eea">${book.words.length} 个单词</div>`;
+                div.onclick = () => importPreset(book);
+                document.getElementById('preset-list').appendChild(div);
+            });
+            document.getElementById('import-modal').classList.remove('hidden');
+        }
+
+        function toggleImportMethod() {
+            const type = document.getElementById('import-type').value;
+            document.getElementById('url-section').classList.add('hidden');
+            document.getElementById('preset-section').classList.add('hidden');
+            document.getElementById(type + '-section').classList.remove('hidden');
+        }
+
+        async function importFromUrl() {
+            const url = document.getElementById('word-url').value;
+            if (!url) { alert('请输入URL'); return; }
+            try {
+                const res = await fetch(url);
+                const text = await res.text();
+                const words = parseWords(text);
+                allWords = [...allWords, ...words];
+                saveWords();
+                alert(`成功导入 ${words.length} 个单词！`);
+                hideModal('import-modal');
+                startQuiz();
+            } catch { alert('导入失败'); }
+        }
+
+        function importPreset(book) {
+            allWords = [...allWords, ...book.words];
+            saveWords();
+            alert(`成功导入 "${book.name}" 的 ${book.words.length} 个单词！`);
+            hideModal('import-modal');
+            startQuiz();
+        }
+
+        function parseWords(content) {
+            const words = [];
+            try {
+                const json = JSON.parse(content);
+                if (Array.isArray(json)) {
+                    json.forEach(item => {
+                        if (item.w || item.word) words.push({ w: item.w || item.word, c: item.c || item.chinese, h: item.h || item.hint || '' });
+                    });
+                    return words;
+                }
+            } catch { }
+            content.split('\n').forEach(line => {
+                line = line.trim();
+                if (!line || line.startsWith('#')) return;
+                const parts = line.split(/[,，\t|]/);
+                if (parts.length >= 2) words.push({ w: parts[0].trim(), c: parts[1].trim(), h: parts[2] ? parts[2].trim() : '' });
+            });
+            return words;
+        }
+
+        function showSettingsModal() {
+            document.getElementById('quiz-count').value = quizCount;
+            document.getElementById('quiz-mode').value = quizMode;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function applySettings() {
+            quizCount = document.getElementById('quiz-count').value;
+            quizMode = document.getElementById('quiz-mode').value;
+            hideModal('settings-modal');
+            startQuiz();
+        }
+
+        function showWordList() {
+            const list = document.getElementById('word-list');
+            list.innerHTML = '';
+            allWords.forEach(w => {
+                const div = document.createElement('div');
+                div.className = 'word-item';
+                div.innerHTML = `<div style="font-weight:600">${w.w}</div><div style="font-size:14px;color:#666">${w.c} ${w.h ? '(' + w.h + ')' : ''}</div>`;
+                list.appendChild(div);
+            });
+            document.getElementById('wordlist-modal').classList.remove('hidden');
+        }
+
+        function hideModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        document.getElementById('typing-input').addEventListener('input', (e) => updateLetterHints(e.target.value.toLowerCase()));
+        loadWords();
+    </script>
+</body>
+</html>
